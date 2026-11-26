@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format
+is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
+project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-26
+
+### Added
+
+- `Group` for finite tasks with context cancellation, optional concurrency limits, and first-error or joined-error handling.
+- `Pool` with reusable workers, a bounded queue, cancellable submission and graceful draining.
+- `Parallel.Map`, `Parallel.ForEach` and `Parallel.Filter` for eager bounded slice processing.
+- Typed `Singleflight` with independent waiter cancellation and an owner-controlled work context.
+- FIFO weighted `Semaphore` with cancellable and immediate acquisition.
+- `Run` calls a function and then a finish callback exactly once, reporting its error, a recovered `Panic` or `ErrGoexit`, so code outside the package can wake its waiters however its work ends.
+- Context errors are reported as `context.Cause`, so a cause set with `WithCancelCause`, `WithTimeoutCause` or a failed group task reaches the caller of `Group.Go`, `Group.Wait`, `Parallel`, `Pool.Submit`, `Semaphore.Acquire` and `Singleflight.Do`.
+- Constructors return only the value. A zero or negative `GroupConfig.Limit` means unlimited and a zero or negative `Parallel.Limit` uses GOMAXPROCS; `NewPool` and `NewSemaphore` panic on nonpositive sizes.
+- With `JoinErrors`, errors from peers that only report the group's cancellation are omitted after the first failure.
+- A job that panics or calls `runtime.Goexit` stops the pool from accepting submissions, which then report the failure; accepted jobs still drain.
+- `Parallel` operations succeed once every callback has succeeded, even if the context ends afterwards.
+- Runnable GoDoc examples, standalone example programs, benchmarks, and the shared Go 1.27 CI checks.

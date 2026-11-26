@@ -1,0 +1,96 @@
+goos: darwin
+goarch: arm64
+pkg: compare
+cpu: Apple M5
+BenchmarkGroup/conc-4                     	   13166	     26588 ns/op	    2210 B/op	      73 allocs/op
+BenchmarkGroup/conc-4                     	   14275	     25219 ns/op	    2200 B/op	      73 allocs/op
+BenchmarkGroup/conc-4                     	   14521	     24790 ns/op	    2200 B/op	      73 allocs/op
+BenchmarkGroup/conc-4                     	   14506	     24860 ns/op	    2200 B/op	      73 allocs/op
+BenchmarkGroup/conc-4                     	   14505	     24757 ns/op	    2201 B/op	      73 allocs/op
+BenchmarkGroup/WaitGroup-4                	   22615	     15988 ns/op	    1688 B/op	      68 allocs/op
+BenchmarkGroup/WaitGroup-4                	   22849	     15927 ns/op	    1688 B/op	      68 allocs/op
+BenchmarkGroup/WaitGroup-4                	   22448	     15987 ns/op	    1688 B/op	      68 allocs/op
+BenchmarkGroup/WaitGroup-4                	   22558	     16042 ns/op	    1688 B/op	      68 allocs/op
+BenchmarkGroup/WaitGroup-4                	   22658	     15875 ns/op	    1688 B/op	      68 allocs/op
+BenchmarkPool/conc-4                      	   39831	      9058 ns/op	     321 B/op	       2 allocs/op
+BenchmarkPool/conc-4                      	   37371	      9427 ns/op	     324 B/op	       2 allocs/op
+BenchmarkPool/conc-4                      	   38611	      9214 ns/op	     321 B/op	       2 allocs/op
+BenchmarkPool/conc-4                      	   39301	      9015 ns/op	     321 B/op	       2 allocs/op
+BenchmarkPool/conc-4                      	   37983	      9488 ns/op	     319 B/op	       2 allocs/op
+BenchmarkPool/Channel-4                   	   38368	      9357 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPool/Channel-4                   	   35596	     10094 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPool/Channel-4                   	   35823	      9882 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPool/Channel-4                   	   35916	      9988 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPool/Channel-4                   	   41920	      8584 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMap/conc-4               	    4910	     73006 ns/op	   33424 B/op	      15 allocs/op
+BenchmarkParallelMap/conc-4               	    4989	     73210 ns/op	   33424 B/op	      15 allocs/op
+BenchmarkParallelMap/conc-4               	    4978	     73031 ns/op	   33424 B/op	      15 allocs/op
+BenchmarkParallelMap/conc-4               	    5010	     74766 ns/op	   33424 B/op	      15 allocs/op
+BenchmarkParallelMap/conc-4               	    4912	     73221 ns/op	   33424 B/op	      15 allocs/op
+BenchmarkParallelMap/WaitGroup-4          	    5146	     70719 ns/op	   33168 B/op	      12 allocs/op
+BenchmarkParallelMap/WaitGroup-4          	    5134	     70993 ns/op	   33168 B/op	      12 allocs/op
+BenchmarkParallelMap/WaitGroup-4          	    5121	     69967 ns/op	   33168 B/op	      12 allocs/op
+BenchmarkParallelMap/WaitGroup-4          	    5118	     70248 ns/op	   33168 B/op	      12 allocs/op
+BenchmarkParallelMap/WaitGroup-4          	    5154	     71779 ns/op	   33168 B/op	      12 allocs/op
+BenchmarkParallelMap/Loop-4               	    1980	    181516 ns/op	   32768 B/op	       1 allocs/op
+BenchmarkParallelMap/Loop-4               	    1970	    181239 ns/op	   32768 B/op	       1 allocs/op
+BenchmarkParallelMap/Loop-4               	    1990	    181508 ns/op	   32768 B/op	       1 allocs/op
+BenchmarkParallelMap/Loop-4               	    1984	    181384 ns/op	   32768 B/op	       1 allocs/op
+BenchmarkParallelMap/Loop-4               	    1983	    181689 ns/op	   32768 B/op	       1 allocs/op
+BenchmarkSingleflight/conc-4              	  824160	       423.5 ns/op	     256 B/op	       4 allocs/op
+BenchmarkSingleflight/conc-4              	  870871	       418.3 ns/op	     256 B/op	       4 allocs/op
+BenchmarkSingleflight/conc-4              	  842818	       429.7 ns/op	     256 B/op	       4 allocs/op
+BenchmarkSingleflight/conc-4              	  869433	       428.4 ns/op	     256 B/op	       4 allocs/op
+BenchmarkSingleflight/conc-4              	  895354	       428.8 ns/op	     256 B/op	       4 allocs/op
+BenchmarkSingleflight/Channel-4           	 1000000	       310.5 ns/op	     152 B/op	       2 allocs/op
+BenchmarkSingleflight/Channel-4           	 1000000	       306.9 ns/op	     152 B/op	       2 allocs/op
+BenchmarkSingleflight/Channel-4           	 1000000	       312.7 ns/op	     152 B/op	       2 allocs/op
+BenchmarkSingleflight/Channel-4           	 1000000	       311.3 ns/op	     152 B/op	       2 allocs/op
+BenchmarkSingleflight/Channel-4           	 1000000	       310.4 ns/op	     152 B/op	       2 allocs/op
+BenchmarkSingleflightOverlap-4            	  553065	       603.7 ns/op	         0.3265 loads/op	      94 B/op	       1 allocs/op
+BenchmarkSingleflightOverlap-4            	  612444	       619.1 ns/op	         0.3346 loads/op	      96 B/op	       2 allocs/op
+BenchmarkSingleflightOverlap-4            	  603600	       622.9 ns/op	         0.3359 loads/op	      96 B/op	       2 allocs/op
+BenchmarkSingleflightOverlap-4            	  622414	       612.0 ns/op	         0.3337 loads/op	      96 B/op	       2 allocs/op
+BenchmarkSingleflightOverlap-4            	  575037	       630.7 ns/op	         0.3360 loads/op	      96 B/op	       2 allocs/op
+BenchmarkSemaphore/conc-4                 	36452772	         9.909 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphore/conc-4                 	36920864	         9.863 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphore/conc-4                 	36561522	         9.871 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphore/conc-4                 	36703484	         9.878 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphore/conc-4                 	36409761	         9.865 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphore/Channel-4              	10513263	        34.09 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphore/Channel-4              	10538679	        34.13 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphore/Channel-4              	10425993	        34.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphore/Channel-4              	10511740	        34.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphore/Channel-4              	10697119	        33.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGroupReference-4                 	   22351	     16116 ns/op	    1808 B/op	      68 allocs/op
+BenchmarkGroupReference-4                 	   22484	     16192 ns/op	    1808 B/op	      68 allocs/op
+BenchmarkGroupReference-4                 	   22137	     16287 ns/op	    1808 B/op	      68 allocs/op
+BenchmarkGroupReference-4                 	   22218	     16251 ns/op	    1808 B/op	      68 allocs/op
+BenchmarkGroupReference-4                 	   22152	     16144 ns/op	    1808 B/op	      68 allocs/op
+BenchmarkPoolReference-4                  	   24859	     14486 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoolReference-4                  	   27144	     13237 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoolReference-4                  	   25264	     14211 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoolReference-4                  	   25137	     14307 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoolReference-4                  	   27434	     13133 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMapReference-4           	    4927	     74048 ns/op	   33048 B/op	      11 allocs/op
+BenchmarkParallelMapReference-4           	    4995	     72540 ns/op	   33048 B/op	      11 allocs/op
+BenchmarkParallelMapReference-4           	    4810	     72553 ns/op	   33048 B/op	      11 allocs/op
+BenchmarkParallelMapReference-4           	    4894	     72427 ns/op	   33048 B/op	      11 allocs/op
+BenchmarkParallelMapReference-4           	    5053	     72288 ns/op	   33048 B/op	      11 allocs/op
+BenchmarkSingleflightReference-4          	  741445	       459.3 ns/op	     312 B/op	       6 allocs/op
+BenchmarkSingleflightReference-4          	  791491	       453.1 ns/op	     312 B/op	       6 allocs/op
+BenchmarkSingleflightReference-4          	  789508	       458.4 ns/op	     312 B/op	       6 allocs/op
+BenchmarkSingleflightReference-4          	  816295	       458.6 ns/op	     312 B/op	       6 allocs/op
+BenchmarkSingleflightReference-4          	  786075	       459.7 ns/op	     312 B/op	       6 allocs/op
+BenchmarkSingleflightOverlapReference-4   	  617349	       586.3 ns/op	         0.3241 loads/op	     232 B/op	       4 allocs/op
+BenchmarkSingleflightOverlapReference-4   	  624231	       578.3 ns/op	         0.3232 loads/op	     232 B/op	       4 allocs/op
+BenchmarkSingleflightOverlapReference-4   	  609196	       577.3 ns/op	         0.3227 loads/op	     231 B/op	       4 allocs/op
+BenchmarkSingleflightOverlapReference-4   	  619310	       690.6 ns/op	         0.3260 loads/op	     232 B/op	       4 allocs/op
+BenchmarkSingleflightOverlapReference-4   	  576000	       590.9 ns/op	         0.3228 loads/op	     232 B/op	       4 allocs/op
+BenchmarkSemaphoreReference-4             	28019288	        11.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphoreReference-4             	32375674	        10.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphoreReference-4             	32727769	        10.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphoreReference-4             	33581174	        10.45 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSemaphoreReference-4             	36222010	        10.35 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	compare	32.724s
