@@ -13,11 +13,12 @@ import (
 func ExampleGroup() {
 	ctx := context.Background()
 	g := conc.NewGroup(ctx, conc.GroupConfig{Limit: 2})
-	numbers := []int{2, 3, 4}
-	squares := make([]int, len(numbers))
-	for i, n := range numbers {
+	inventory := map[string]int{"SKU-A": 12, "SKU-B": 0, "SKU-C": 7}
+	skus := []string{"SKU-B", "SKU-C", "SKU-A"}
+	available := make([]int, len(skus))
+	for i, sku := range skus {
 		if err := g.Go(func(context.Context) error {
-			squares[i] = n * n
+			available[i] = inventory[sku]
 			return nil
 		}); err != nil {
 			break
@@ -26,85 +27,99 @@ func ExampleGroup() {
 	if err := g.Wait(); err != nil {
 		panic(err)
 	}
-	fmt.Println(squares)
+	fmt.Println(available)
 	fmt.Println(errors.Is(g.Go(func(context.Context) error { return nil }), conc.ErrClosed))
 	// Output:
-	// [4 9 16]
+	// [0 7 12]
 	// true
 }
 
 func ExamplePool() {
 	p := conc.NewPool(2, 8)
-	var processed atomic.Int64
+	var shipments atomic.Int64
 	for range 12 {
-		if err := p.Submit(context.Background(), func() { processed.Add(1) }); err != nil {
+		if err := p.Submit(context.Background(), func() { shipments.Add(1) }); err != nil {
 			panic(err)
 		}
 	}
 	if err := p.Close(); err != nil {
 		panic(err)
 	}
-	fmt.Println(processed.Load(), p.Pending(), p.IsClosed())
-	// Output: 12 0 true
+	fmt.Println("shipments:", shipments.Load(), "pending:", p.Pending(), "closed:", p.IsClosed())
+	// Output: shipments: 12 pending: 0 closed: true
 }
 
 func ExamplePool_TrySubmit() {
 	p := conc.NewPool(1, 1)
+	// One shipment occupies the worker while another waits in the queue.
 	started, resume := make(chan struct{}), make(chan struct{})
-	if err := p.TrySubmit(func() { close(started); <-resume }); err != nil {
+	var shipped []string // only the single worker writes this slice
+	if err := p.TrySubmit(func() {
+		close(started)
+		<-resume
+		shipped = append(shipped, "order-42")
+	}); err != nil {
 		panic(err)
 	}
 	<-started
-	fmt.Println(p.TrySubmit(func() {}))
-	fmt.Println(errors.Is(p.TrySubmit(func() {}), conc.ErrFull))
+	submit := func(order string) error {
+		return p.TrySubmit(func() { shipped = append(shipped, order) })
+	}
+	fmt.Println(submit("order-43"))
+	fmt.Println(errors.Is(submit("order-44"), conc.ErrFull))
 	close(resume)
 	if err := p.Close(); err != nil {
 		panic(err)
 	}
+	fmt.Println(shipped)
 	// Output:
 	// <nil>
 	// true
+	// [order-42 order-43]
 }
 
 func ExampleParallel_Map() {
 	p := conc.Parallel{Limit: 2}
-	got, err := p.Map(context.Background(), []string{"blue", "green", "red"},
-		func(_ context.Context, s string) (string, error) { return strings.ToUpper(s), nil })
-	fmt.Println(got, err)
-	// Output: [BLUE GREEN RED] <nil>
+	skus, err := p.Map(context.Background(), []string{"sku-b", "sku-c", "sku-a"},
+		func(_ context.Context, sku string) (string, error) { return strings.ToUpper(sku), nil })
+	fmt.Println(skus, err)
+	// Output: [SKU-B SKU-C SKU-A] <nil>
 }
 
 func ExampleParallel_ForEach() {
 	p := conc.Parallel{}
-	var sum atomic.Int64
-	err := p.ForEach(context.Background(), []int64{1, 2, 3}, func(_ context.Context, item int64) error {
-		sum.Add(item)
+	var units atomic.Int64
+	orderQuantities := []int64{1, 2, 3}
+	err := p.ForEach(context.Background(), orderQuantities, func(_ context.Context, quantity int64) error {
+		units.Add(quantity)
 		return nil
 	})
-	fmt.Println(sum.Load(), err)
+	fmt.Println(units.Load(), err)
 	// Output: 6 <nil>
 }
 
 func ExampleParallel_Filter() {
-	type IDs []int
-	active, err := (conc.Parallel{Limit: 4}).Filter(context.Background(), IDs{9, 2, 7, 4},
-		func(_ context.Context, id int) (bool, error) { return id%2 == 0, nil })
-	fmt.Println(active, err)
-	// Output: [2 4] <nil>
+	type SKUs []string
+	inventory := map[string]int{"SKU-A": 0, "SKU-B": 4, "SKU-C": 2}
+	available, err := (conc.Parallel{Limit: 4}).Filter(context.Background(), SKUs{"SKU-C", "SKU-A", "SKU-B"},
+		func(_ context.Context, sku string) (bool, error) { return inventory[sku] > 0, nil })
+	fmt.Println(available, err)
+	// Output: [SKU-C SKU-B] <nil>
 }
 
 func ExampleSingleflight() {
 	owner, stop := context.WithCancel(context.Background())
 	defer stop()
 	flights := conc.NewSingleflight[string, string](owner)
-	value, err := flights.Do(context.Background(), "user:alice", func(ctx context.Context) (string, error) {
-		return "Alice", ctx.Err()
+	value, err := flights.Do(context.Background(), "customer:alice", func(ctx context.Context) (string, error) {
+		return "alice", ctx.Err()
 	})
 	fmt.Println(value, err)
-	// Output: Alice <nil>
+	// Output: alice <nil>
 }
 
 func ExampleSemaphore() {
+	// Each payment authorization needs one gateway slot. Reserve slots for a batch.
 	limit := conc.NewSemaphore(4)
 	if err := limit.Acquire(context.Background(), 3); err != nil {
 		panic(err)
@@ -112,35 +127,34 @@ func ExampleSemaphore() {
 	fmt.Println(limit.TryAcquire(2))
 	limit.Release(3)
 	if limit.TryAcquire(2) {
-		fmt.Println("acquired two units")
+		fmt.Println("reserved slots for two payments")
 		limit.Release(2)
 	}
 	// Output:
 	// false
-	// acquired two units
+	// reserved slots for two payments
 }
 
 func ExampleRun() {
 	// A result shared with waiting goroutines must be published however the
 	// work ends, or the waiters block forever.
 	type result struct {
-		done  chan struct{}
-		value int
-		err   error
+		done chan struct{}
+		err  error
 	}
 	r := &result{done: make(chan struct{})}
 	go conc.Run(func() error {
-		panic("loader bug")
+		panic("invalid SKU")
 	}, func(err error, p *conc.Panic) {
 		if p != nil {
-			err = fmt.Errorf("load panicked: %v", p.Value)
+			err = fmt.Errorf("inventory lookup panicked: %v", p.Value)
 		}
 		r.err = err
 		close(r.done)
 	})
 	<-r.done
 	fmt.Println(r.err)
-	// Output: load panicked: loader bug
+	// Output: inventory lookup panicked: invalid SKU
 }
 
 func ExamplePanic() {
@@ -150,9 +164,9 @@ func ExamplePanic() {
 		}
 	}()
 	g := conc.NewGroup(context.Background(), conc.GroupConfig{})
-	if err := g.Go(func(context.Context) error { panic("unexpected task failure") }); err != nil {
+	if err := g.Go(func(context.Context) error { panic("shipment update failed") }); err != nil {
 		panic(err)
 	}
 	_ = g.Wait()
-	// Output: unexpected task failure true
+	// Output: shipment update failed true
 }

@@ -47,13 +47,13 @@ From the source checkout, run the examples with `make examples`.
 
 ## Getting started
 
-Use a group when independent operations should share a limit and stop their remaining work after an error.
+Refresh inventory for several SKUs concurrently. The group limits the number of active refreshes and cancels the remaining work when one fails.
 
 ```go
-func refreshAll(ctx context.Context, ids []int, refresh func(context.Context, int) error) error {
+func refreshInventory(ctx context.Context, skus []string, refresh func(context.Context, string) error) error {
     g := conc.NewGroup(ctx, conc.GroupConfig{Limit: 4})
-    for _, id := range ids {
-        if err := g.Go(func(ctx context.Context) error { return refresh(ctx, id) }); err != nil {
+    for _, sku := range skus {
+        if err := g.Go(func(ctx context.Context) error { return refresh(ctx, sku) }); err != nil {
             break
         }
     }
@@ -67,11 +67,11 @@ func refreshAll(ctx context.Context, ids []int, refresh func(context.Context, in
 
 ## Common tasks
 
-- **Process a steady stream of jobs.** Create a `Pool`, use `Submit` for backpressure or `TrySubmit` to handle a full queue immediately, and call `Close` during shutdown. See the [pool example](examples/pool/main.go).
-- **Transform a slice.** Use `Parallel.Map` for a new element type, `ForEach` for side effects, or `Filter` for a subsequence with the same named slice type. Use `slices.Collect` to collect a finite `iter.Seq` before processing it. For a finite `iter.Seq2`, collect or project the pairs with a loop. See the [parallel example](examples/parallel/main.go).
-- **Share one lookup across requests.** Keep a `Singleflight` per lookup domain. Use each request's context to wait, and give the instance a service-lifetime context if shutdown should signal shared work. See the [singleflight example](examples/singleflight/main.go).
+- **Process incoming shipments.** Create a `Pool`, use `Submit` for backpressure or `TrySubmit` to handle a full queue immediately, and call `Close` during shutdown. See [`ExamplePool`](example_test.go).
+- **Transform a slice of SKUs.** Use `Parallel.Map` for a new element type, `ForEach` for side effects, or `Filter` for a subsequence with the same named slice type. Use `slices.Collect` to collect a finite `iter.Seq` before processing it. For a finite `iter.Seq2`, collect or project the pairs with a loop. See [`ExampleParallel_Map`](example_test.go).
+- **Share a customer lookup across requests.** Keep a `Singleflight` per lookup domain. Use each request's context to wait, and give the instance a service-lifetime context if shutdown should signal shared work. See [`ExampleSingleflight`](example_test.go).
 - **Publish a result however the work ends.** Wrap the work in `Run` and wake every waiter in its `finish` callback. `finish` runs once whether the work returns, panics or calls `runtime.Goexit`, and decides what to do with a `Panic`.
-- **Reserve weighted capacity.** Call `Acquire`, then `defer Release` with the same weight. Use `TryAcquire` when a busy resource should cause immediate rejection. See the [semaphore example](examples/semaphore/main.go).
+- **Reserve capacity for payment calls.** Call `Acquire`, then `defer Release` with the same weight. Use `TryAcquire` when a busy resource should cause immediate rejection. See [`ExampleSemaphore`](example_test.go).
 
 ## How it works
 
