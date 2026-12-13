@@ -238,3 +238,36 @@ func TestSingleflightReportsCause(t *testing.T) {
 		checkError(t, err, shutdown)
 	})
 }
+
+func TestSingleflightOnOrphanPanic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		orphans := make(chan Panic, 1)
+		s := Singleflight[int, int]{OnOrphanPanic: func(p Panic) { orphans <- p }}
+		ctx, cancel := context.WithCancel(t.Context())
+		started, release := make(chan struct{}), make(chan struct{})
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.Do(ctx, 1, func(context.Context) (int, error) {
+				close(started)
+				<-release
+				panic("panic after every waiter left")
+			})
+			done <- err
+		}()
+		<-started
+		cancel()
+		checkError(t, <-done, context.Canceled)
+		close(release)
+		synctest.Wait()
+		select {
+		case p := <-orphans:
+			checkPanic(t, p, "panic after every waiter left", "TestSingleflightOnOrphanPanic")
+		default:
+			t.Fatal("OnOrphanPanic was not called")
+		}
+		// The flight is gone, so a later call runs anew.
+		if v, err := s.Do(t.Context(), 1, func(context.Context) (int, error) { return 2, nil }); v != 2 || err != nil {
+			t.Errorf("Do after an orphaned panic = %d, %v", v, err)
+		}
+	})
+}

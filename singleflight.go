@@ -10,6 +10,12 @@ import (
 // and must not be copied after first use. Results are shared as returned by
 // the callback; callers must synchronize access to mutable result data.
 type Singleflight[K comparable, V any] struct {
+	// OnOrphanPanic, if set, receives the panic of a callback that every
+	// caller had stopped waiting for, instead of the worker goroutine
+	// re-panicking and crashing the process. It runs on the worker
+	// goroutine. Set it before the first call to Do.
+	OnOrphanPanic func(Panic)
+
 	work context.Context
 
 	mu    sync.Mutex
@@ -41,7 +47,8 @@ func NewSingleflight[K comparable, V any](workCtx context.Context) *Singleflight
 // After completion a later Do starts fresh work.
 //
 // A waiting caller observing a panic re-panics with [Panic]. If all callers
-// have already stopped waiting, the worker re-panics with [Panic]. A callback
+// have already stopped waiting, the worker re-panics with [Panic], which
+// crashes the program unless [Singleflight.OnOrphanPanic] is set. A callback
 // that calls runtime.Goexit reports [ErrGoexit]. A nil fn or key that cannot
 // be compared to itself panics. A callback must not wait on its own flight.
 func (s *Singleflight[K, V]) Do(ctx context.Context, key K, fn func(context.Context) (V, error)) (V, error) {
@@ -113,6 +120,10 @@ func (s *Singleflight[K, V]) run(ctx context.Context, key K, call *flight[V], fn
 		orphaned := call.waiters == 0
 		s.mu.Unlock()
 		if orphaned && failure != nil {
+			if s.OnOrphanPanic != nil {
+				s.OnOrphanPanic(*failure)
+				return
+			}
 			panic(*failure)
 		}
 	})

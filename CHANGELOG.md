@@ -10,6 +10,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `Panic.Unwrap` returns the panic value when it is an error, so `errors.Is` and `errors.As` reach the cause.
 - `Pool.CloseContext` bounds the wait of `Close` with a context: when the context ends it returns the context's cause, and the pool stays sealed while its workers keep draining.
+- `Singleflight.OnOrphanPanic`, when set, receives the panic of a callback that every caller had stopped waiting for, instead of the worker re-panicking and crashing the program. The default is unchanged.
 
 ## [0.1.0] - 2026-11-26
 
