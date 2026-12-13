@@ -200,3 +200,45 @@ func TestPoolSubmitReportsCause(t *testing.T) {
 		checkError(t, p.Close(), nil)
 	})
 }
+
+func TestPoolCloseContext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := NewPool(1, 2)
+		release := make(chan struct{})
+		var ran atomic.Int32
+		checkError(t, p.Submit(t.Context(), func() { <-release; ran.Add(1) }), nil)
+		checkError(t, p.Submit(t.Context(), func() { ran.Add(1) }), nil)
+
+		ctx, cancel := context.WithCancelCause(t.Context())
+		stuck := errors.New("shutdown deadline")
+		closed := make(chan error, 1)
+		go func() { closed <- p.CloseContext(ctx) }()
+		synctest.Wait()
+		if len(closed) != 0 || !p.IsClosed() {
+			t.Fatal("CloseContext must seal the pool and wait for the stuck job")
+		}
+		cancel(stuck)
+		checkError(t, <-closed, stuck)
+		checkError(t, p.Submit(t.Context(), func() {}), ErrClosed)
+
+		// The workers keep draining after the deadline, and a later call
+		// waits again and reports the outcome.
+		close(release)
+		checkError(t, p.CloseContext(t.Context()), nil)
+		checkError(t, p.Close(), nil)
+		if ran.Load() != 2 {
+			t.Errorf("ran %d jobs, want 2", ran.Load())
+		}
+		done, stop := context.WithCancel(t.Context())
+		stop()
+		checkError(t, p.CloseContext(done), nil) // drained wins over a done context
+	})
+}
+
+func TestPoolCloseContextRepanics(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := NewPool(1, 1)
+		checkError(t, p.Submit(t.Context(), func() { panic("pool failure") }), nil)
+		checkPanic(t, catch(func() { _ = p.CloseContext(t.Context()) }), "pool failure", "TestPoolCloseContextRepanics")
+	})
+}

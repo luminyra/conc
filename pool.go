@@ -24,6 +24,7 @@ type Pool struct {
 
 	mu      sync.Mutex
 	space   chan struct{} // allocated only while submitters wait for capacity
+	drained chan struct{} // closed once every worker has exited after Close
 	closed  bool
 	err     error
 	failure *Panic
@@ -136,16 +137,40 @@ func (p *Pool) IsClosed() bool {
 // workers to exit. It returns [ErrGoexit] if a job called runtime.Goexit.
 // If a job panicked, Close re-panics with the first [Panic] after draining.
 // Concurrent and later calls observe the same outcome. A job must not call
-// Close on its own pool.
+// Close on its own pool. Use [Pool.CloseContext] to bound the wait.
 func (p *Pool) Close() error {
+	return p.CloseContext(context.Background())
+}
+
+// CloseContext is like [Pool.Close], but stops waiting when ctx is done and
+// returns its cause. The pool stays sealed and its workers keep draining the
+// accepted jobs in the background; a later Close or CloseContext waits for
+// them again. Once the pool has drained, CloseContext reports the same
+// outcome as Close, re-panicking if a job panicked.
+func (p *Pool) CloseContext(ctx context.Context) error {
 	p.mu.Lock()
 	if !p.closed {
 		p.closed = true
 		close(p.jobs)
 		p.notifySpace()
+		p.drained = make(chan struct{})
+		go func() {
+			p.wg.Wait()
+			close(p.drained)
+		}()
 	}
+	drained := p.drained
 	p.mu.Unlock()
-	p.wg.Wait()
+	select {
+	case <-drained:
+	case <-ctx.Done():
+		// Prefer the outcome if draining finished at the same time.
+		select {
+		case <-drained:
+		default:
+			return context.Cause(ctx)
+		}
+	}
 	if p.failure != nil {
 		panic(*p.failure)
 	}
