@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `Panic.Unwrap` returns the panic value when it is an error, so `errors.Is` and `errors.As` reach the cause.
+
 ## [0.1.0] - 2026-11-26
 
 ### Added

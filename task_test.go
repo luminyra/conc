@@ -2,6 +2,8 @@ package conc
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"runtime"
 	"testing"
 )
@@ -75,5 +77,21 @@ func TestRunNilCallbacks(t *testing.T) {
 		if catch(fn) == nil {
 			t.Errorf("nil %s did not panic", name)
 		}
+	}
+}
+
+func TestPanicError(t *testing.T) {
+	cause := fmt.Errorf("decode: %w", io.ErrUnexpectedEOF)
+	p := Panic{Value: cause, Stack: "goroutine 7 [running]:\nmain.task()\n"}
+	if !errors.Is(p, io.ErrUnexpectedEOF) || p.Unwrap() != cause {
+		t.Error("an error value must stay in the chain")
+	}
+	if (Panic{Value: "boom"}).Unwrap() != nil {
+		t.Error("a non-error value must not unwrap")
+	}
+	// The runtime prints only Error for an unrecovered panic, so the task's
+	// stack must be in it.
+	if got, want := p.Error(), "conc: task panicked: decode: unexpected EOF\n"+p.Stack; got != want {
+		t.Errorf("Error = %q, want %q", got, want)
 	}
 }
