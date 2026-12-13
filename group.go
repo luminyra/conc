@@ -143,7 +143,11 @@ func (g *Group) reportsCancellation(err error) bool {
 // Wait seals the group and waits for every admitted task to exit. The first
 // task error triggers cancellation and is returned unless JoinErrors is set.
 // If there are no task errors, Wait returns the parent context's cause at
-// completion, if any. If a task panicked, Wait re-panics with the first
+// completion, if any, even when every admitted task succeeded: the
+// cancellation may have kept tasks from being admitted, and a caller that
+// stopped at the first error from [Group.Go] relies on Wait to report it. A
+// caller that needs to know whether all its work succeeded should count
+// successful tasks itself, as [Parallel] does. If a task panicked, Wait re-panics with the first
 // [Panic] after cleanup. Concurrent and later calls observe the same outcome.
 func (g *Group) Wait() error {
 	return g.wait()
