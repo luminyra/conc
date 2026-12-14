@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+Released as `v0.3.0`.
+
 ### Added
 
 - `BufferPool` recycles byte buffers in power-of-two size classes from 512 B to 1 MiB, one `sync.Pool` of `*[]byte` per class, so `Get` and `Put` do not allocate once warm. Larger buffers are allocated exactly and not retained.
