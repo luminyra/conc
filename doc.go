@@ -4,8 +4,9 @@
 // Use [Group] for a finite set of tasks, [Pool] for a stream of jobs, and
 // [Parallel] for ordered, eager slice operations. [Singleflight] coalesces
 // in-flight calls by key. [Semaphore] limits access to a weighted resource.
-// [Run] lets other packages publish an outcome to waiters however their own
-// asynchronous work ends.
+// [BufferPool] recycles size-classed byte buffers for copy loops and scratch
+// space without allocating. [Run] lets other packages publish an outcome to
+// waiters however their own asynchronous work ends.
 //
 // Cancellation is cooperative. A context can end a wait or signal a running
 // callback, and the callback controls when it returns. Errors from an ended

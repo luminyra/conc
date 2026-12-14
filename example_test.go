@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http/httputil"
 	"strings"
 	"sync/atomic"
 
@@ -169,4 +170,29 @@ func ExamplePanic() {
 	}
 	_ = g.Wait()
 	// Output: shipment update failed true
+}
+
+func ExampleBufferPool() {
+	// One pool per process; proxy connections borrow copy buffers from it.
+	var buffers conc.BufferPool
+	var upstream strings.Builder
+	n, err := buffers.Copy(&upstream, strings.NewReader("GET /orders HTTP/1.1\r\n"))
+	fmt.Println(n, err)
+
+	scratch := buffers.Get(3000)
+	fmt.Println(len(*scratch), cap(*scratch))
+	buffers.Put(scratch)
+	// Output:
+	// 22 <nil>
+	// 3000 4096
+}
+
+func ExampleBufferPool_Slices() {
+	var buffers conc.BufferPool
+	proxy := &httputil.ReverseProxy{
+		Rewrite:    func(r *httputil.ProxyRequest) {},
+		BufferPool: buffers.Slices(conc.CopyBufferSize),
+	}
+	fmt.Println(proxy.BufferPool != nil)
+	// Output: true
 }

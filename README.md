@@ -4,7 +4,7 @@
 
 ## Introduction
 
-`conc` provides bounded concurrent execution and resource control for Go 1.27 and later. It uses ordinary functions, contexts and errors, with the standard library as its only dependency.
+`conc` provides bounded concurrent execution and resource control, including pooled byte buffers, for Go 1.27 and later. It uses ordinary functions, contexts and errors, with the standard library as its only dependency.
 
 <p align="center">
   <img src="https://images.luminyra.dev/luminyra/github/conc/cover.webp" alt="A tabletop dispatch fixture meters work with a brass admission bar and parallel tracks." width="640">
@@ -31,6 +31,7 @@
 | `Parallel` | Processing an in-memory slice can benefit from a bounded number of workers. |
 | `Singleflight` | Concurrent requests for the same key can share the result of one in-flight call. |
 | `Semaphore` | Concurrent operations consume different amounts of a shared resource. |
+| `BufferPool` | Hot paths such as proxy body copies need byte buffers without allocating one per request. |
 | `Run` | Your own asynchronous code must publish an outcome to waiters even if the work panics or calls `runtime.Goexit`. |
 
 Use `sync.WaitGroup` to join goroutines that just need to finish, a buffered channel for a simple unit-weight limit, and `sync.Once` or `sync.OnceValue` for permanent initialization. A loop is usually cheaper for small per-item computations.
@@ -70,6 +71,7 @@ func refreshInventory(ctx context.Context, skus []string, refresh func(context.C
 - **Process incoming shipments.** Create a `Pool`, use `Submit` for backpressure or `TrySubmit` to handle a full queue immediately, and call `Close` during shutdown. See [`ExamplePool`](example_test.go).
 - **Transform a slice of SKUs.** Use `Parallel.Map` for a new element type, `ForEach` for side effects, or `Filter` for a subsequence with the same named slice type. Use `slices.Collect` to collect a finite `iter.Seq` before processing it. For a finite `iter.Seq2`, collect or project the pairs with a loop. See [`ExampleParallel_Map`](example_test.go).
 - **Share a customer lookup across requests.** Keep a `Singleflight` per lookup domain. Use each request's context to wait, and give the instance a service-lifetime context if shutdown should signal shared work. See [`ExampleSingleflight`](example_test.go).
+- **Copy proxy bodies with pooled buffers.** Keep one `BufferPool` per process. Call `Copy` instead of `io.Copy`, or pass `Slices(conc.CopyBufferSize)` as the `BufferPool` of an `httputil.ReverseProxy`. For scratch space, call `Get(n)` and `Put` the same pointer when done. See [`ExampleBufferPool`](example_test.go).
 - **Publish a result however the work ends.** Wrap the work in `Run` and wake every waiter in its `finish` callback. `finish` runs once whether the work returns, panics or calls `runtime.Goexit`, and decides what to do with a `Panic`.
 - **Reserve capacity for payment calls.** Call `Acquire`, then `defer Release` with the same weight. Use `TryAcquire` when a busy resource should cause immediate rejection. See [`ExampleSemaphore`](example_test.go).
 
@@ -81,6 +83,8 @@ func refreshInventory(ctx context.Context, skus []string, refresh func(context.C
 - **Singleflight.** Only the first callback for a key runs until its result is published. Other keys can run independently. The zero value uses `context.Background()` for shared work. With `NewSingleflight`, the owner context is passed unchanged to the callback and stops new work once it ends. Each request context controls only its own wait, and a canceled first caller does not interrupt other callers. Work continues even when all waiters leave. Results are published once and removed from the in-flight map, so a later call runs anew. Keys must be comparable to themselves. Use a key that captures all dimensions of the shared request, and synchronize access to mutable values returned to several callers.
 - **Semaphore.** Requests consume a positive weight no greater than capacity. Queued waiters acquire in order of arrival at the queue. A heavy request at the head can keep smaller requests waiting while some units are free. Cancellation removes the request if a grant has not won the race. Always release after a successful acquisition, even if the context has ended. Release panics for nonpositive or excessive weight. Counts are global, so each caller tracks its own holdings and balances its releases.
 
+- **BufferPool.** Buffers live in power-of-two size classes from 512 B (`MinBufferSize`) to 1 MiB (`MaxBufferSize`), one `sync.Pool` per class. `Get(n)` returns a buffer of length `n` from the smallest class that fits, so its capacity is at least `n`; contents are not zeroed. A request above 1 MiB is allocated exactly and dropped by `Put`, so a rare large body never pins memory. `Put` files a buffer under the largest class its capacity covers and drops buffers under 512 B. The pools hold `*[]byte`, so `Get` and `Put` do not allocate once warm. `Slices(n)` adapts the pool to APIs that pass plain slices, such as `httputil.BufferPool`; it keeps a second pool of empty `*[]byte` headers so its `Get` and `Put` also stay allocation-free. `Copy` behaves like `io.Copy` with a pooled 32 KiB buffer, and like `io.CopyBuffer` it skips the buffer when the source implements `io.WriterTo` or the destination `io.ReaderFrom`. The garbage collector releases idle buffers, so the pool caps nothing; it only avoids repeated allocation. Never use a buffer after `Put`, and do not `Put` a buffer twice.
+
 Wherever a context ending stops a wait or admission, the error is `context.Cause` of that context. It is `context.Canceled` or `context.DeadlineExceeded` unless the canceler supplied a cause through `WithCancelCause` or a related function, so `errors.Is` checks for those values keep working for plain cancellation.
 
 All methods on a constructed Group, Pool or Semaphore, and on a zero or constructed Singleflight, are safe for concurrent use. Do not copy these values after initialization or first use. A Parallel configuration can be shared as a value. User callbacks run outside the library's locks. They control when they finish, so a callback that ignores cancellation can keep its group, pool or parallel operation waiting. A task must avoid waiting for its own group or pool, and a flight callback must avoid joining itself.
@@ -91,7 +95,7 @@ All methods on a constructed Group, Pool or Semaphore, and on a zero or construc
 
 ## Performance
 
-Measured on an Apple M5 with Go 1.27.3 and `GOMAXPROCS=4`, taking the median of five runs. A group of 64 no-op tasks took 24.9 µs. A steady pool batch of 64 jobs took 9.21 µs. Mapping 1,024 SHA-256 inputs took 73.2 µs with four workers and 181.5 µs in a sequential loop. One uncontended Singleflight call took 428 ns. One uncontended semaphore acquire and release took 9.87 ns with zero allocations.
+Measured on an Apple M5 with Go 1.27.3 and `GOMAXPROCS=4`, taking the median of five runs. A group of 64 no-op tasks took 24.9 µs. A steady pool batch of 64 jobs took 9.21 µs. Mapping 1,024 SHA-256 inputs took 73.2 µs with four workers and 181.5 µs in a sequential loop. One uncontended Singleflight call took 428 ns. One uncontended semaphore acquire and release took 9.87 ns with zero allocations. A `BufferPool` `Get` and `Put` of a 32 KiB buffer took 7.3 ns, 14.9 ns through `Slices`, and 2.0 ns per operation across four goroutines, all with zero allocations, against 1.49 µs and 32 KiB for `make`. Copying 64 KiB through reader and writer wrappers that hide `WriterTo` and `ReaderFrom` took 1.06 µs and zero allocations with `Copy`, against 2.17 µs and 32 KiB with `io.Copy`.
 
 Run `make bench` for the standard-library comparisons. Run `sh benchmarks/compare.sh -count=5 -benchtime=300ms` for the published library comparisons in a temporary module. See the [performance report](PERFORMANCE.md) for results, pinned versions and workload details.
 
@@ -109,6 +113,10 @@ Run `make bench` for the standard-library comparisons. Run `sh benchmarks/compar
 | `Singleflight.OnOrphanPanic` | Receive the panic of a callback nobody waits for instead of crashing. |
 | `NewSemaphore(capacity)` → `*Semaphore` | Create a fixed weighted capacity; panics on nonpositive capacity. |
 | `Semaphore.Acquire(ctx, n)`, `Semaphore.TryAcquire(n)`, `Semaphore.Release(n)` | Acquire and return resource units. |
+| `BufferPool.Get(n)` → `*[]byte`, `BufferPool.Put(b)` | Borrow and return a size-classed byte buffer without allocating. |
+| `BufferPool.Copy(dst, src)` | Copy like `io.Copy` with a pooled `CopyBufferSize` buffer. |
+| `BufferPool.Slices(n)` → `*SlicePool` | Adapt the pool to plain-slice `Get() []byte` and `Put([]byte)`, satisfying `httputil.BufferPool`. |
+| `MinBufferSize`, `MaxBufferSize`, `CopyBufferSize` | Size class bounds and the copy buffer size. |
 | `Run(fn, finish)` | Call `fn` and then `finish` exactly once, with its error, a recovered `Panic`, or `ErrGoexit`. |
 | `Panic`, `ErrClosed`, `ErrFull`, `ErrGoexit`, `ErrInvalidWeight` | Inspect asynchronous panics and execution or admission errors. |
 

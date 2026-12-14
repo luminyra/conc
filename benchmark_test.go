@@ -1,8 +1,10 @@
 package conc_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"io"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -235,4 +237,65 @@ func BenchmarkSemaphore(b *testing.B) {
 			<-s
 		}
 	})
+}
+
+func BenchmarkBufferPool(b *testing.B) {
+	b.Run("Get+Put", func(b *testing.B) {
+		var p conc.BufferPool
+		b.ReportAllocs()
+		for b.Loop() {
+			p.Put(p.Get(conc.CopyBufferSize))
+		}
+	})
+	b.Run("Slices", func(b *testing.B) {
+		var p conc.BufferPool
+		s := p.Slices(conc.CopyBufferSize)
+		b.ReportAllocs()
+		for b.Loop() {
+			s.Put(s.Get())
+		}
+	})
+	b.Run("make", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			sinkBuffer = make([]byte, conc.CopyBufferSize)
+		}
+	})
+	b.Run("Parallel", func(b *testing.B) {
+		var p conc.BufferPool
+		b.ReportAllocs()
+		b.RunParallel(func(pb *testing.PB) {
+			for pb.Next() {
+				p.Put(p.Get(conc.CopyBufferSize))
+			}
+		})
+	})
+}
+
+var sinkBuffer []byte
+
+// benchCopy copies 64 KiB through wrappers that hide WriterTo and ReaderFrom,
+// so the copy loop uses its buffer as a proxy body copy does.
+func benchCopy(b *testing.B, copyFn func(io.Writer, io.Reader) (int64, error)) {
+	b.Helper()
+	payload := bytes.Repeat([]byte("x"), 64<<10)
+	src := bytes.NewReader(payload)
+	var dst io.Writer = struct{ io.Writer }{io.Discard}
+	var r io.Reader = struct{ io.Reader }{src}
+	b.SetBytes(int64(len(payload)))
+	b.ReportAllocs()
+	for b.Loop() {
+		src.Reset(payload)
+		if _, err := copyFn(dst, r); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkBufferCopy(b *testing.B) {
+	b.Run("conc", func(b *testing.B) {
+		var p conc.BufferPool
+		benchCopy(b, p.Copy)
+	})
+	b.Run("io.Copy", func(b *testing.B) { benchCopy(b, io.Copy) })
 }

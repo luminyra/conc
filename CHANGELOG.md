@@ -6,6 +6,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `BufferPool` recycles byte buffers in power-of-two size classes from 512 B to 1 MiB, one `sync.Pool` of `*[]byte` per class, so `Get` and `Put` do not allocate once warm. Larger buffers are allocated exactly and not retained.
+- `BufferPool.Copy` copies like `io.Copy` with a pooled 32 KiB buffer.
+- `BufferPool.Slices` returns a `SlicePool` whose `Get() []byte` and `Put([]byte)` satisfy `httputil.BufferPool` without allocating, for `httputil.ReverseProxy`.
+
 ## [0.2.0] - 2026-12-14
 
 Released as `v0.2.0`.
