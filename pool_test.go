@@ -105,7 +105,7 @@ func TestPoolFailureStopsAdmissionAndDrains(t *testing.T) {
 				checkFailure := func(err error) {
 					t.Helper()
 					if mode == "panic" {
-						checkPanic(t, err, "pool failure", "TestPoolFailureStopsAdmissionAndDrains")
+						checkError(t, err, ErrPoolPanic)
 					} else {
 						checkError(t, err, ErrGoexit)
 					}
@@ -241,4 +241,12 @@ func TestPoolCloseContextRepanics(t *testing.T) {
 		checkError(t, p.Submit(t.Context(), func() { panic("pool failure") }), nil)
 		checkPanic(t, catch(func() { _ = p.CloseContext(t.Context()) }), "pool failure", "TestPoolCloseContextRepanics")
 	})
+}
+
+func TestPoolRejectionOmitsStack(t *testing.T) {
+	p := &Pool{failure: &Panic{Value: "failure", Stack: "private stack"}}
+	err := p.TrySubmit(func() {})
+	if err == nil || err.Error() != "conc: pool job panicked" {
+		t.Fatalf("rejection %v", err)
+	}
 }

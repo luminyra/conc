@@ -270,3 +270,16 @@ func TestGroupSubmitRacesWithWait(t *testing.T) {
 		}
 	}
 }
+
+func TestCancelBeforeAdmissionUnlock(t *testing.T) {
+	g := NewGroup(t.Context(), GroupConfig{})
+	cancel := g.cancel
+	g.cancel = func(err error) {
+		if g.mu.TryLock() {
+			g.mu.Unlock()
+			t.Error("admission open before cancellation")
+		}
+		cancel(err)
+	}
+	g.record(errors.New("failed"), nil)
+}

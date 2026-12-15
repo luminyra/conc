@@ -120,7 +120,7 @@ func (g *Group) record(err error, failure *Panic) {
 			g.errs = append(g.errs, err)
 		}
 	}
-	g.mu.Unlock()
+	defer g.mu.Unlock()
 	if firstFailure {
 		if failure != nil {
 			err = *failure

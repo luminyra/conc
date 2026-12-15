@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Cancel failed groups before reopening admission. Pool submissions report ErrPoolPanic without a stack, while Close still re-panics.
+
 ## [0.3.0] - 2026-12-14
 
 Released as `v0.3.0`.

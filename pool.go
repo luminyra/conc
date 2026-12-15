@@ -10,6 +10,10 @@ import (
 // ErrFull reports that a Pool's queue has no room for a nonblocking submission.
 var ErrFull = errors.New("conc: pool queue full")
 
+// ErrPoolPanic rejects submissions after a job panics. Close re-panics
+// with the original panic and stack once the pool drains.
+var ErrPoolPanic = errors.New("conc: pool job panicked")
+
 // Pool runs jobs on a fixed number of reusable workers. Create it with
 // [NewPool] and call [Pool.Close] to drain it and release its workers. Its
 // methods are safe for concurrent use. A Pool must not be copied or reused.
@@ -106,7 +110,7 @@ func (p *Pool) rejection() error {
 	case p.closed:
 		return ErrClosed
 	case p.failure != nil:
-		return *p.failure
+		return ErrPoolPanic
 	default:
 		return p.err
 	}
