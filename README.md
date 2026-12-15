@@ -1,4 +1,4 @@
-<img align="right" src="https://images.luminyra.dev/luminyra/github/conc/logo.webp" alt="A brass gate over three parallel tracks on a slate-blue dispatch fixture." width="96" height="96">
+<img align="right" src="https://images.luminyra.dev/luminyra/github/conc/logo-v5.webp" alt="Three shuttles passing under a wooden bar in parallel grooves." width="96" height="96">
 
 # conc
 
