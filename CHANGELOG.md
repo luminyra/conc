@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+Released as `v0.5.0`.
+
 ### Added
 
 - `Protect(fn func() error) error` calls `fn` and returns its error, or a `*Panic` with the panic value and stack when it panics, for the callers that used to write their own recover. `runtime.Goexit` keeps exiting the goroutine, as with `Run`.
