@@ -33,6 +33,8 @@
 | `Semaphore` | Concurrent operations consume different amounts of a shared resource. |
 | `BufferPool` | Hot paths such as proxy body copies need byte buffers without allocating one per request. |
 | `Run` | Your own asynchronous code must publish an outcome to waiters even if the work panics or calls `runtime.Goexit`. |
+| `Protect` | A callback you do not control, such as a plugin hook or an adapter, must report a panic as an error instead of crashing the caller. |
+| `Bounded` | A call that may ignore cancellation, such as closing a resource or calling a remote cache, must not hold up its caller past a deadline. |
 
 Use `sync.WaitGroup` to join goroutines that just need to finish, a buffered channel for a simple unit-weight limit, and `sync.Once` or `sync.OnceValue` for permanent initialization. A loop is usually cheaper for small per-item computations.
 
@@ -73,6 +75,8 @@ func refreshInventory(ctx context.Context, skus []string, refresh func(context.C
 - **Share a customer lookup across requests.** Keep a `Singleflight` per lookup domain. Use each request's context to wait, and give the instance a service-lifetime context if shutdown should signal shared work. See [`ExampleSingleflight`](example_test.go).
 - **Copy proxy bodies with pooled buffers.** Keep one `BufferPool` per process. Call `Copy` instead of `io.Copy`, or pass `Slices(conc.CopyBufferSize)` as the `BufferPool` of an `httputil.ReverseProxy`. For scratch space, call `Get(n)` and `Put` the same pointer when done. See [`ExampleBufferPool`](example_test.go).
 - **Publish a result however the work ends.** Wrap the work in `Run` and wake every waiter in its `finish` callback. `finish` runs once whether the work returns, panics or calls `runtime.Goexit`, and decides what to do with a `Panic`.
+- **Contain a panicking hook.** Call it through `Protect`, which returns its error or a `*Panic` with the value and stack. See [`ExampleProtect`](example_test.go).
+- **Close a resource within a grace period.** Call the close through `Bounded(ctx, d, fn)`. It returns when `fn` does or when the context, bounded further by `d`, ends, leaving a stuck `fn` running in the background with its context canceled. See [`ExampleBounded`](example_test.go).
 - **Reserve capacity for payment calls.** Call `Acquire`, then `defer Release` with the same weight. Use `TryAcquire` when a busy resource should cause immediate rejection. See [`ExampleSemaphore`](example_test.go).
 
 ## How it works
@@ -118,6 +122,8 @@ Run `make bench` for the standard-library comparisons. Run `sh benchmarks/compar
 | `BufferPool.Slices(n)` → `*SlicePool` | Adapt the pool to plain-slice `Get() []byte` and `Put([]byte)`, satisfying `httputil.BufferPool`. |
 | `MinBufferSize`, `MaxBufferSize`, `CopyBufferSize` | Size class bounds and the copy buffer size. |
 | `Run(fn, finish)` | Call `fn` and then `finish` exactly once, with its error, a recovered `Panic`, or `ErrGoexit`. |
+| `Protect(fn)` → `error` | Call `fn` and return its error, or a `*Panic` if it panics. Goexit still exits the goroutine. |
+| `Bounded(ctx, d, fn)` → `(T, error)` | Run `fn` in a goroutine and wait at most until `ctx` ends or `d` elapses; a panic is a `*Panic`, Goexit is `ErrGoexit`. |
 | `Panic`, `ErrClosed`, `ErrFull`, `ErrGoexit`, `ErrInvalidWeight` | Inspect asynchronous panics and execution or admission errors. |
 
 ## Versioning

@@ -62,26 +62,51 @@ func Run(fn func() error, finish func(err error, p *Panic)) {
 	if fn == nil || finish == nil {
 		panic("conc: nil Run callback")
 	}
-	// Returning from the inner function after recover distinguishes a panic
-	// (including legacy panic(nil)) from Goexit, which continues unwinding.
-	var err error
-	var failure *Panic
-	returned, recovered := false, false
+	// protect returns after a panic (including legacy panic(nil)) but not
+	// after Goexit, which keeps unwinding through this deferred call.
+	returned := false
 	defer func() {
-		if !returned && !recovered {
+		if !returned {
 			finish(ErrGoexit, nil)
-			return
 		}
-		finish(err, failure)
 	}()
-	func() {
-		defer func() {
-			if !returned {
-				failure = &Panic{Value: recover(), Stack: string(debug.Stack())}
-			}
-		}()
-		err = fn()
-		returned = true
+	failure, err := protect(fn)
+	returned = true
+	finish(err, failure)
+}
+
+// Protect calls fn in the calling goroutine and returns its error, or a
+// *[Panic] with the panic value and the stack of the panicking goroutine if
+// fn panics. A panic value that is an error stays reachable through the
+// returned error with [errors.Is] and [errors.As].
+//
+// Protect cannot stop [runtime.Goexit]: when fn calls it, Protect does not
+// return and the goroutine keeps exiting, running its deferred calls. Use
+// [Run] to observe Goexit as [ErrGoexit], or [Bounded], which runs fn in a
+// goroutine of its own and returns ErrGoexit. A nil fn panics.
+func Protect(fn func() error) error {
+	if fn == nil {
+		panic("conc: nil Protect callback")
+	}
+	failure, err := protect(fn)
+	if failure != nil {
+		return failure
+	}
+	return err
+}
+
+// protect calls fn and recovers a panic into a Panic. It does not return
+// when fn calls runtime.Goexit.
+func protect(fn func() error) (failure *Panic, err error) {
+	returned := false
+	defer func() {
+		if !returned {
+			// recover returns nil during Goexit; the caller never sees this
+			// Panic because Goexit keeps unwinding past protect.
+			failure = &Panic{Value: recover(), Stack: string(debug.Stack())}
+		}
 	}()
-	recovered = !returned
+	err = fn()
+	returned = true
+	return nil, err
 }

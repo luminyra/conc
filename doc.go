@@ -6,7 +6,9 @@
 // in-flight calls by key. [Semaphore] limits access to a weighted resource.
 // [BufferPool] recycles size-classed byte buffers for copy loops and scratch
 // space without allocating. [Run] lets other packages publish an outcome to
-// waiters however their own asynchronous work ends.
+// waiters however their own asynchronous work ends. [Protect] turns a panic
+// into an error, and [Bounded] stops waiting for a call that overruns its
+// deadline.
 //
 // Cancellation is cooperative. A context can end a wait or signal a running
 // callback, and the callback controls when it returns. Errors from an ended

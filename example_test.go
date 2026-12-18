@@ -7,6 +7,7 @@ import (
 	"net/http/httputil"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/luminyra/conc"
 )
@@ -156,6 +157,30 @@ func ExampleRun() {
 	<-r.done
 	fmt.Println(r.err)
 	// Output: inventory lookup panicked: invalid SKU
+}
+
+func ExampleProtect() {
+	// A plugin hook must not take the server down with it.
+	err := conc.Protect(func() error {
+		var limits map[string]int
+		limits["checkout"] = 10
+		return nil
+	})
+	if p, ok := errors.AsType[*conc.Panic](err); ok {
+		fmt.Println("hook panicked:", p.Value)
+	}
+	// Output: hook panicked: assignment to entry in nil map
+}
+
+func ExampleBounded() {
+	// Closing a connection that ignores its context must not hold up
+	// shutdown for longer than the grace period.
+	_, err := conc.Bounded(context.Background(), 10*time.Millisecond, func(context.Context) (struct{}, error) {
+		time.Sleep(time.Second) // a stuck close
+		return struct{}{}, nil
+	})
+	fmt.Println(err)
+	// Output: context deadline exceeded
 }
 
 func ExamplePanic() {

@@ -6,6 +6,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `Protect(fn func() error) error` calls `fn` and returns its error, or a `*Panic` with the panic value and stack when it panics, for the callers that used to write their own recover. `runtime.Goexit` keeps exiting the goroutine, as with `Run`.
+- `Bounded[T](ctx, d, fn) (T, error)` runs `fn` in a goroutine with a context bounded by `ctx` and, when positive, `d`, and returns its result or, once that context ends, its cause, leaving a `fn` that ignores cancellation to finish in the background. A result ready when the context ends wins; a panic is returned as a `*Panic` and Goexit as `ErrGoexit`. `fn` is started even when `ctx` has already ended.
+
+### Changed
+
+- `Run` recovers panics through the same code as `Protect`; behavior is unchanged.
+
 ## [0.4.0] - 2026-12-15
 
 Released as `v0.4.0`.
