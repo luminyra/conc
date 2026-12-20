@@ -107,6 +107,7 @@ func (g *Group) record(err error, failure *Panic) {
 		return
 	}
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	firstFailure := g.first == nil && g.failure == nil
 	if failure != nil {
 		if g.failure == nil {
@@ -120,7 +121,6 @@ func (g *Group) record(err error, failure *Panic) {
 			g.errs = append(g.errs, err)
 		}
 	}
-	defer g.mu.Unlock()
 	if firstFailure {
 		if failure != nil {
 			err = *failure
@@ -136,8 +136,13 @@ func (g *Group) reportsCancellation(err error) bool {
 		return true
 	}
 	cause := context.Cause(g.ctx)
-	// Comparing a cause whose dynamic type is not comparable would panic.
-	return cause != nil && reflect.TypeOf(cause).Comparable() && reflect.TypeOf(err) == reflect.TypeOf(cause) && err == cause
+	if cause == nil || reflect.TypeOf(err) != reflect.TypeOf(cause) {
+		return false
+	}
+	// A comparable type can still hold an uncomparable value, such as a
+	// Panic whose Value is a slice; comparing that would panic, so check the
+	// values themselves.
+	return reflect.ValueOf(cause).Comparable() && reflect.ValueOf(err).Comparable() && err == cause
 }
 
 // Wait seals the group and waits for every admitted task to exit. The first

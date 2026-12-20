@@ -146,6 +146,25 @@ func TestGroupJoinOmitsPeerCancellation(t *testing.T) {
 	}
 }
 
+// A peer returning the cause of a panic whose value is uncomparable must not
+// crash record by comparing it with the group's cause.
+func TestGroupJoinUncomparablePanicCause(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := NewGroup(t.Context(), GroupConfig{JoinErrors: true})
+		checkError(t, g.Go(func(ctx context.Context) error { <-ctx.Done(); return context.Cause(ctx) }), nil)
+		synctest.Wait()
+		checkError(t, g.Go(func(context.Context) error { panic([]int{1}) }), nil)
+		got := catch(func() { _ = g.Wait() })
+		p, ok := got.(Panic)
+		if !ok {
+			t.Fatalf("Wait panicked with %T, want Panic", got)
+		}
+		if v, ok := p.Value.([]int); !ok || len(v) != 1 || v[0] != 1 {
+			t.Errorf("Panic.Value = %#v, want []int{1}", p.Value)
+		}
+	})
+}
+
 func TestGroupNegativeLimitIsUnlimited(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g := NewGroup(t.Context(), GroupConfig{Limit: -1})

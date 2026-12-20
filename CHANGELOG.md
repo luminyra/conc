@@ -6,6 +6,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-20
+
+Released as `v0.5.1`.
+
+### Fixed
+
+- A `JoinErrors` group no longer crashes when a task panics with an uncomparable value, such as a slice, and a peer returns `context.Cause(ctx)`. The cancellation check now compares values only when both are comparable, and the group's lock is released even if recording panics.
+
+### Changed
+
+- Documented that `Panic.Error` includes the stack and should not reach untrusted clients, and which APIs produce a `Panic` value and which a `*Panic`.
+
 ## [0.5.0] - 2026-12-18
 
 Released as `v0.5.0`.

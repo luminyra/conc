@@ -27,6 +27,11 @@ func contextError(ctx context.Context) error {
 // holds the original panic value and Stack is the original goroutine's stack.
 // When Value is an error, [errors.Is] and [errors.As] see it through Unwrap.
 // The caller is responsible for synchronizing access to mutable data in Value.
+//
+// Group, Pool, Parallel and Singleflight re-panic with, and Group reports as
+// its cancellation cause, a Panic value, while [Protect] and [Bounded] return
+// a *Panic. Code that inspects both should match either form, for example
+// with [errors.AsType] for Panic and for *Panic.
 type Panic struct {
 	// Value is the original argument passed to panic.
 	Value any
@@ -37,6 +42,8 @@ type Panic struct {
 // Error formats the original panic value and stack. The stack is part of the
 // text because the runtime prints only Error for an unrecovered panic: a
 // crash then shows where the task panicked, not just where it was re-panicked.
+// Because the text includes the stack, do not send it to untrusted clients;
+// report a generic message and log Error instead.
 func (p Panic) Error() string {
 	return fmt.Sprintf("conc: task panicked: %v\n%s", p.Value, p.Stack)
 }
