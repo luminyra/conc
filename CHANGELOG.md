@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `Coalesce(ctx, d, fn, report, triggers...)` runs `fn` after its triggers notify, once for all notifications that arrive within `d`, until `ctx` ends, and then waits for the triggers. Errors of `fn` and of triggers go to `report`. It replaces the reload loops that conf, vane, comb and glot each had.
+
 ## [0.5.1] - 2026-12-20
 
 Released as `v0.5.1`.

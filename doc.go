@@ -8,7 +8,8 @@
 // space without allocating. [Run] lets other packages publish an outcome to
 // waiters however their own asynchronous work ends. [Protect] turns a panic
 // into an error, and [Bounded] stops waiting for a call that overruns its
-// deadline.
+// deadline. [Coalesce] turns bursts of notifications into single calls, such
+// as reloads.
 //
 // Cancellation is cooperative. A context can end a wait or signal a running
 // callback, and the callback controls when it returns. Errors from an ended

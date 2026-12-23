@@ -35,6 +35,7 @@
 | `Run` | Your own asynchronous code must publish an outcome to waiters even if the work panics or calls `runtime.Goexit`. |
 | `Protect` | A callback you do not control, such as a plugin hook or an adapter, must report a panic as an error instead of crashing the caller. |
 | `Bounded` | A call that may ignore cancellation, such as closing a resource or calling a remote cache, must not hold up its caller past a deadline. |
+| `Coalesce` | A burst of notifications, such as a file or a configuration that changes, should cause one call that reads the latest state. |
 
 Use `sync.WaitGroup` to join goroutines that just need to finish, a buffered channel for a simple unit-weight limit, and `sync.Once` or `sync.OnceValue` for permanent initialization. A loop is usually cheaper for small per-item computations.
 
@@ -77,6 +78,7 @@ func refreshInventory(ctx context.Context, skus []string, refresh func(context.C
 - **Publish a result however the work ends.** Wrap the work in `Run` and wake every waiter in its `finish` callback. `finish` runs once whether the work returns, panics or calls `runtime.Goexit`, and decides what to do with a `Panic`.
 - **Contain a panicking hook.** Call it through `Protect`, which returns its error or a `*Panic` with the value and stack. See [`ExampleProtect`](example_test.go).
 - **Close a resource within a grace period.** Call the close through `Bounded(ctx, d, fn)`. It returns when `fn` does or when the context, bounded further by `d`, ends, leaving a stuck `fn` running in the background with its context canceled. See [`ExampleBounded`](example_test.go).
+- **Reload when something changes.** Pass `Coalesce` the reload and the triggers that announce changes. It merges the notifications that arrive within a delay into one call, never overlaps calls, and returns once its context has ended and the triggers have stopped. See [`ExampleCoalesce`](example_test.go).
 - **Reserve capacity for payment calls.** Call `Acquire`, then `defer Release` with the same weight. Use `TryAcquire` when a busy resource should cause immediate rejection. See [`ExampleSemaphore`](example_test.go).
 
 ## How it works
@@ -88,6 +90,7 @@ func refreshInventory(ctx context.Context, skus []string, refresh func(context.C
 - **Semaphore.** Requests consume a positive weight no greater than capacity. Queued waiters acquire in order of arrival at the queue. A heavy request at the head can keep smaller requests waiting while some units are free. Cancellation removes the request if a grant has not won the race. Always release after a successful acquisition, even if the context has ended. Release panics for nonpositive or excessive weight. Counts are global, so each caller tracks its own holdings and balances its releases.
 
 - **BufferPool.** Buffers live in power-of-two size classes from 512 B (`MinBufferSize`) to 1 MiB (`MaxBufferSize`), one `sync.Pool` per class. `Get(n)` returns a buffer of length `n` from the smallest class that fits, so its capacity is at least `n`; contents are not zeroed. A request above 1 MiB is allocated exactly and dropped by `Put`, so a rare large body never pins memory. `Put` files a buffer under the largest class its capacity covers and drops buffers under 512 B. The pools hold `*[]byte`, so `Get` and `Put` do not allocate once warm. `Slices(n)` adapts the pool to APIs that pass plain slices, such as `httputil.BufferPool`; it keeps a second pool of empty `*[]byte` headers so its `Get` and `Put` also stay allocation-free. `Copy` behaves like `io.Copy` with a pooled 32 KiB buffer, and like `io.CopyBuffer` it skips the buffer when the source implements `io.WriterTo` or the destination `io.ReaderFrom`. The garbage collector releases idle buffers, so the pool caps nothing; it only avoids repeated allocation. Never use a buffer after `Put`, and do not `Put` a buffer twice.
+- **Coalesce.** Each trigger runs in a goroutine of its own and calls `notify`, which never blocks. The first notification starts the delay, and `fn` runs once when it is over, so a steady stream of notifications cannot put `fn` off for ever; without a positive delay `fn` runs at once. A notification that arrives while `fn` runs causes one more call. An error of `fn` or of a trigger goes to `report`: a failed `fn` runs again at the next notification, and a failed trigger leaves the others running. When the context ends, no further call starts, even with a notification pending, and `Coalesce` waits for a running `fn` and for every trigger, so a trigger that ignores its context holds it up. A panic in a trigger is not recovered. `Coalesce` does not call `fn` before the first notification; load the initial state yourself, or let a trigger notify when it starts.
 
 Wherever a context ending stops a wait or admission, the error is `context.Cause` of that context. It is `context.Canceled` or `context.DeadlineExceeded` unless the canceler supplied a cause through `WithCancelCause` or a related function, so `errors.Is` checks for those values keep working for plain cancellation.
 
@@ -95,7 +98,7 @@ All methods on a constructed Group, Pool or Semaphore, and on a zero or construc
 
 `Wait`, `Close` and the `Parallel` methods re-panic with the first `Panic` after joining workers. `Panic.Value` holds the original value and `Panic.Stack` holds the original goroutine's stack. `Panic.Error` prints both, so an unrecovered `Panic` crashes with the task's stack, and a value that is an `error` stays reachable with `errors.Is` and `errors.As`. Because that text includes the stack, log it rather than returning it to untrusted clients. These re-panics, and a Group's cancellation cause, use the `Panic` value, while `Protect` and `Bounded` return a `*Panic` and `Run` passes one to `finish`, so code inspecting both should match either form. In a Singleflight, waiting callers receive the panic. If every waiter has already left, the worker itself re-panics, which crashes the program, unless `OnOrphanPanic` is set to receive the panic instead. Set it in servers, where a client disconnecting before a panicking load finishes is common. `runtime.Goexit` is reported as `ErrGoexit` using the same error path as a failed task. For Group and Pool, a failure also stops admission right away, so `Go` and `Submit` report it before `Wait` or `Close` does.
 
-`coll` can prepare finite inputs for `Parallel` and process the results synchronously. Use `memo` when results need to persist after the call completes. For a concurrency limit on a dependency call, use `resil.Bulkhead`, which is built on `Semaphore` and composes with retries and breakers. `memo` uses `Run` to finish its batch loads and `Semaphore` for `MaxConcurrentLoads`, and `rx` uses `Run` to carry panics from stream goroutines to the consumer.
+`coll` can prepare finite inputs for `Parallel` and process the results synchronously. Use `memo` when results need to persist after the call completes. For a concurrency limit on a dependency call, use `resil.Bulkhead`, which is built on `Semaphore` and composes with retries and breakers. `memo` uses `Run` to finish its batch loads and `Semaphore` for `MaxConcurrentLoads`, and `rx` uses `Run` to carry panics from stream goroutines to the consumer. `conf`, `vane`, `comb` and `glot` reload through `Coalesce`.
 
 ## Performance
 
@@ -124,6 +127,7 @@ Run `make bench` for the standard-library comparisons. Run `sh benchmarks/compar
 | `Run(fn, finish)` | Call `fn` and then `finish` exactly once, with its error, a recovered `Panic`, or `ErrGoexit`. |
 | `Protect(fn)` → `error` | Call `fn` and return its error, or a `*Panic` if it panics. Goexit still exits the goroutine. |
 | `Bounded(ctx, d, fn)` → `(T, error)` | Run `fn` in a goroutine and wait at most until `ctx` ends or `d` elapses; a panic is a `*Panic`, Goexit is `ErrGoexit`. |
+| `Coalesce(ctx, d, fn, report, triggers...)` | Run `fn` once for the notifications that the triggers send within `d`, until `ctx` ends; errors go to `report`. |
 | `Panic`, `ErrClosed`, `ErrFull`, `ErrGoexit`, `ErrInvalidWeight` | Inspect asynchronous panics and execution or admission errors. |
 
 ## Versioning

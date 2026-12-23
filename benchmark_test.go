@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/luminyra/conc"
 )
@@ -298,4 +299,30 @@ func BenchmarkBufferCopy(b *testing.B) {
 		benchCopy(b, p.Copy)
 	})
 	b.Run("io.Copy", func(b *testing.B) { benchCopy(b, io.Copy) })
+}
+
+// BenchmarkCoalesce measures one notification to the call it causes.
+func BenchmarkCoalesce(b *testing.B) {
+	for _, bm := range []struct {
+		name string
+		d    time.Duration
+	}{{"immediate", 0}, {"delayed", 1}} {
+		b.Run(bm.name, func(b *testing.B) {
+			ctx, cancel := context.WithCancel(b.Context())
+			ready, called, done := make(chan func(), 1), make(chan struct{}, 1), make(chan struct{})
+			go func() {
+				defer close(done)
+				conc.Coalesce(ctx, bm.d, func() error { called <- struct{}{}; return nil }, func(error) {},
+					func(ctx context.Context, notify func()) error { ready <- notify; <-ctx.Done(); return nil })
+			}()
+			notify := <-ready
+			b.ReportAllocs()
+			for b.Loop() {
+				notify()
+				<-called
+			}
+			cancel()
+			<-done
+		})
+	}
 }

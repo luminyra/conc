@@ -120,6 +120,28 @@ func ExampleSingleflight() {
 	// Output: alice <nil>
 }
 
+func ExampleCoalesce() {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// Announces three price changes in a row, as a file watcher or a message
+	// subscription might.
+	changes := func(ctx context.Context, notify func()) error {
+		for range 3 {
+			notify()
+		}
+		<-ctx.Done()
+		return nil
+	}
+	conc.Coalesce(ctx, 10*time.Millisecond, func() error {
+		fmt.Println("reload prices")
+		cancel() // a service would go on until it shuts down
+		return nil
+	}, func(err error) {
+		fmt.Println("keep the old prices:", err)
+	}, changes)
+	// Output: reload prices
+}
+
 func ExampleSemaphore() {
 	// Each payment authorization needs one gateway slot. Reserve slots for a batch.
 	limit := conc.NewSemaphore(4)
