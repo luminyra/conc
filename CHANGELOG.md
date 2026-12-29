@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-30
+
+Released as `v0.6.1`.
+
+### Fixed
+
+- Preserve business errors joined with cancellation errors when concurrent work stops.
+
 ## [0.6.0] - 2026-12-23
 
 Released as `v0.6.0`.
