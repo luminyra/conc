@@ -15,8 +15,7 @@ type GroupConfig struct {
 	Limit int
 	// JoinErrors returns the task errors with [errors.Join]. Once a task
 	// fails, a later error that only reports the group's cancellation is
-	// omitted: one matching [context.Canceled], or the cancellation cause
-	// itself as returned by [context.Cause].
+	// omitted. An error that also contains another error is retained.
 	JoinErrors bool
 }
 
@@ -132,17 +131,58 @@ func (g *Group) record(err error, failure *Panic) {
 // reportsCancellation reports whether err, returned after the group failed,
 // only describes that failure's cancellation. The caller holds g.mu.
 func (g *Group) reportsCancellation(err error) bool {
-	if errors.Is(err, context.Canceled) {
+	cause := context.Cause(g.ctx)
+	return cancellationOnly(err, cause)
+}
+
+// cancellationOnly reports whether an error tree contains cancellation and no
+// other error. In particular, errors.Join(context.Canceled, businessError)
+// must be retained by JoinErrors because it carries a business failure.
+func cancellationOnly(err, cause error) bool {
+	if err == nil {
+		return false
+	}
+	if sameError(err, context.Canceled) || sameError(err, cause) {
 		return true
 	}
-	cause := context.Cause(g.ctx)
+	switch err := err.(type) {
+	case interface {
+		error
+		Unwrap() []error
+	}:
+		errs := err.Unwrap()
+		if len(errs) == 0 {
+			return errors.Is(err, context.Canceled)
+		}
+		for _, child := range errs {
+			if !cancellationOnly(child, cause) {
+				return false
+			}
+		}
+		return true
+	case interface {
+		error
+		Unwrap() error
+	}:
+		child := err.Unwrap()
+		if child == nil {
+			return errors.Is(err, context.Canceled)
+		}
+		return cancellationOnly(child, cause)
+	default:
+		return errors.Is(err, context.Canceled)
+	}
+}
+
+func sameError(err, cause error) bool {
 	if cause == nil || reflect.TypeOf(err) != reflect.TypeOf(cause) {
 		return false
 	}
 	// A comparable type can still hold an uncomparable value, such as a
 	// Panic whose Value is a slice; comparing that would panic, so check the
 	// values themselves.
-	return reflect.ValueOf(cause).Comparable() && reflect.ValueOf(err).Comparable() && err == cause
+	return reflect.ValueOf(cause).Comparable() &&
+		reflect.ValueOf(err).Comparable() && err == cause
 }
 
 // Wait seals the group and waits for every admitted task to exit. The first

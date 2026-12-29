@@ -146,6 +146,29 @@ func TestGroupJoinOmitsPeerCancellation(t *testing.T) {
 	}
 }
 
+func TestGroupJoinKeepsCompositePeerFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		first := errors.New("first failure")
+		business := errors.New("flush failure")
+		g := NewGroup(t.Context(), GroupConfig{JoinErrors: true})
+		checkError(t, g.Go(func(context.Context) error { return first }), nil)
+		checkError(t, g.Go(func(ctx context.Context) error {
+			<-ctx.Done()
+			return errors.Join(context.Canceled, business)
+		}), nil)
+		err := g.Wait()
+		checkError(t, err, first)
+		checkError(t, err, business)
+		joined, ok := err.(interface{ Unwrap() []error })
+		if !ok {
+			t.Fatalf("Wait returned %T, want joined error", err)
+		}
+		if n := len(joined.Unwrap()); n != 2 {
+			t.Errorf("Wait joined %d errors, want 2: %q", n, err)
+		}
+	})
+}
+
 // A peer returning the cause of a panic whose value is uncomparable must not
 // crash record by comparing it with the group's cause.
 func TestGroupJoinUncomparablePanicCause(t *testing.T) {
